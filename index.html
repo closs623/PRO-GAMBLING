@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Herramienta Pro de Apuestas</title>
+    <!-- Carga de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Carga de Chart.js para el gráfico de Aviator -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.7.1/dist/chart.min.js"></script>
+    <!-- Carga de Lucide Icons (Recomendado para apps de React/HTML) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        /* Configuración global de la fuente Inter */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        :root {
+            --primary: #1e3a8a; /* Dark Blue */
+            --secondary: #fcd34d; /* Amber/Gold */
+            --background: #111827; /* Dark Gray/Blue */
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--background);
+            color: #f3f4f6;
+        }
+        
+        /* Estilos base de la aplicación para simular un ambiente dark mode de app */
+        #app {
+            min-height: 100vh;
+            padding: 8px; /* Reducir padding en móvil */
+        }
+
+        /* Estilos para el tablero de ruleta */
+        .roulette-cell {
+            padding: 4px 0;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.5);
+            border-radius: 6px;
+            font-weight: 600;
+            text-align: center;
+            white-space: nowrap; 
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-size: 10px; /* Tamaño de fuente más pequeño para móvil */
+        }
+        @media (min-width: 768px) {
+            .roulette-cell {
+                font-size: 14px;
+            }
+        }
+
+        .roulette-cell:hover {
+            opacity: 0.8;
+            transform: scale(1.02);
+        }
+        .roulette-cell.red { background-color: #ef4444; }
+        .roulette-cell.black { background-color: #1f2937; color: white; }
+        .roulette-cell.green { background-color: #10b981; }
+        
+        .tab-button {
+            padding: 10px 12px;
+            font-size: 14px;
+        }
+        .tab-button.active {
+            border-bottom: 3px solid var(--secondary);
+            color: var(--secondary);
+        }
+        
+        /* Asegura que el texto en los cuadros de alerta no se desborde */
+        .alert-box p, .alert-box span, .alert-box div {
+            word-break: break-word; /* Rompe palabras largas */
+            overflow-wrap: break-word; /* Para compatibilidad */
+        }
+
+        /* Estilo para el indicador de carga */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-top: 4px solid var(--secondary);
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            margin-left: 8px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <div id="app" class="max-w-7xl mx-auto p-2 md:p-4 lg:p-8">
+        
+        <!-- Header -->
+        <header class="text-center mb-4 border-b border-gray-700 pb-3">
+            <h1 class="text-2xl md:text-3xl font-extrabold text-white tracking-wider">
+                <span class="text-yellow-400">PRO</span> GAMBLING
+            </h1>
+            <p class="text-gray-400 mt-1 text-xs md:text-sm">Herramientas Avanzadas Móvil</p>
+        </header>
+
+        <!-- Navegación por Pestañas -->
+        <div class="flex space-x-2 md:space-x-4 border-b border-gray-700 mb-4 overflow-x-auto whitespace-nowrap">
+            <button class="tab-button active py-2 px-3 font-medium transition duration-300" onclick="showTab('roulette')">Ruleta</button>
+            <button class="tab-button py-2 px-3 font-medium transition duration-300" onclick="showTab('blackjack')">Blackjack</button>
+            <button class="tab-button py-2 px-3 font-medium transition duration-300" onclick="showTab('aviator')">Crash</button>
+            <button class="tab-button py-2 px-3 font-medium transition duration-300" onclick="showTab('bankroll')">Bankroll</button>
+        </div>
+
+        <!-- PANELES DE CONTENIDO -->
+
+        <!-- 1. Ruleta Predictor -->
+        <div id="roulette" class="tab-content">
+            <h2 class="text-xl font-bold mb-3 text-yellow-400">Ruleta Europea - Análisis de Tendencias</h2>
+            
+            <div class="lg:flex lg:space-x-8">
+                
+                <!-- Panel de Probabilidad y Advertencias (W-1/3 en desktop) -->
+                <div class="lg:w-1/3 p-4 bg-gray-800 rounded-lg shadow-xl mb-4 lg:mb-0 alert-box">
+                    <h3 class="text-lg font-semibold mb-3 text-gray-200 border-b border-gray-700 pb-2">Probabilidades en Tiempo Real</h3>
+                    
+                    <div id="roulette-alerts" class="space-y-2 text-sm">
+                        <!-- Alertas de Color -->
+                        <div id="alert-color" class="p-2 rounded-lg bg-gray-700">
+                            <p class="font-bold text-xs">Color:</p>
+                            <span class="text-xs text-gray-400" id="color-streak-msg">Esperando giros...</span>
+                        </div>
+                        
+                        <!-- Alertas de Docena -->
+                        <div id="alert-dozen" class="p-2 rounded-lg bg-gray-700">
+                            <p class="font-bold text-xs">Docena:</p>
+                            <span class="text-xs text-gray-400" id="dozen-streak-msg">Esperando giros...</span>
+                        </div>
+                    </div>
+
+                    <!-- Números Calientes -->
+                    <div class="mt-4 pt-4 border-t border-gray-700">
+                        <h3 class="font-bold mb-2 text-gray-200 text-sm">🔥 Números Calientes</h3>
+                        <div id="hot-numbers" class="flex flex-wrap gap-1">
+                            <span class="bg-gray-700 text-xs px-2 py-1 rounded-full">N/A</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tablero de Ruleta e Historial (W-2/3 en desktop) -->
+                <div class="lg:w-2/3">
+                    
+                    <!-- Tablero de Ruleta (Selección) -->
+                    <div id="roulette-board" class="p-2 bg-gray-800 rounded-lg shadow-xl mb-4">
+                        <div class="text-center text-sm font-bold mb-2">SELECCIONA EL RESULTADO</div>
+                        
+                        <!-- Fila del Cero -->
+                        <div class="flex mb-1">
+                            <div class="roulette-cell green w-full" data-num="0">0</div>
+                        </div>
+
+                        <!-- 3 Columnas de 12 Números -->
+                        <div class="flex flex-wrap h-[260px] md:h-[400px]">
+                            <!-- Columnas con altura ajustada para móvil -->
+                            <div class="w-1/3 flex flex-col h-full border-r border-gray-900">
+                                <div class="roulette-cell red" data-num="1">1</div>
+                                <div class="roulette-cell black" data-num="4">4</div>
+                                <div class="roulette-cell red" data-num="7">7</div>
+                                <div class="roulette-cell black" data-num="10">10</div>
+                                <div class="roulette-cell black" data-num="13">13</div>
+                                <div class="roulette-cell red" data-num="16">16</div>
+                                <div class="roulette-cell black" data-num="19">19</div>
+                                <div class="roulette-cell red" data-num="22">22</div>
+                                <div class="roulette-cell black" data-num="25">25</div>
+                                <div class="roulette-cell red" data-num="28">28</div>
+                                <div class="roulette-cell red" data-num="31">31</div>
+                                <div class="roulette-cell black" data-num="34">34</div>
+                            </div>
+                            
+                            <!-- Columna 2 -->
+                            <div class="w-1/3 flex flex-col h-full border-r border-gray-900">
+                                <div class="roulette-cell black" data-num="2">2</div>
+                                <div class="roulette-cell red" data-num="5">5</div>
+                                <div class="roulette-cell black" data-num="8">8</div>
+                                <div class="roulette-cell black" data-num="11">11</div>
+                                <div class="roulette-cell red" data-num="14">14</div>
+                                <div class="roulette-cell black" data-num="17">17</div>
+                                <div class="roulette-cell red" data-num="20">20</div>
+                                <div class="roulette-cell black" data-num="23">23</div>
+                                <div class="roulette-cell red" data-num="26">26</div>
+                                <div class="roulette-cell black" data-num="29">29</div>
+                                <div class="roulette-cell red" data-num="32">32</div>
+                                <div class="roulette-cell black" data-num="35">35</div>
+                            </div>
+
+                            <!-- Columna 3 -->
+                            <div class="w-1/3 flex flex-col h-full">
+                                <div class="roulette-cell red" data-num="3">3</div>
+                                <div class="roulette-cell black" data-num="6">6</div>
+                                <div class="roulette-cell red" data-num="9">9</div>
+                                <div class="roulette-cell red" data-num="12">12</div>
+                                <div class="roulette-cell black" data-num="15">15</div>
+                                <div class="roulette-cell red" data-num="18">18</div>
+                                <div class="roulette-cell black" data-num="21">21</div>
+                                <div class="roulette-cell red" data-num="24">24</div>
+                                <div class="roulette-cell black" data-num="27">27</div>
+                                <div class="roulette-cell red" data-num="30">30</div>
+                                <div class="roulette-cell black" data-num="33">33</div>
+                                <div class="roulette-cell red" data-num="36">36</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Historial -->
+                    <div class="bg-gray-800 rounded-lg p-3 shadow-xl">
+                        <h3 class="text-lg font-semibold mb-3 text-gray-200 border-b border-gray-700 pb-2">Historial de Giros</h3>
+                        <div class="max-h-40 md:max-h-60 overflow-y-auto text-xs">
+                            <table class="min-w-full text-xs">
+                                <thead>
+                                    <tr class="text-left text-gray-400 border-b border-gray-700">
+                                        <th class="py-1">#</th>
+                                        <th class="py-1">Color</th>
+                                        <th class="py-1">Col.</th>
+                                        <th class="py-1">Doc.</th>
+                                        <th class="py-1">Alto/Bajo</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="roulette-history-body">
+                                    <tr class="text-gray-500"><td colspan="5" class="py-1">No hay giros registrados.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <button onclick="clearRouletteHistory()" class="mt-3 w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 rounded-lg transition duration-200 text-sm">Reiniciar Historial</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Blackjack Card Counter -->
+        <div id="blackjack" class="tab-content hidden">
+            <h2 class="text-xl font-bold mb-3 text-yellow-400">Blackjack - Contador Hi-Lo y Estrategia</h2>
+
+            <div class="lg:flex lg:space-x-8">
+                
+                <!-- Contador de Cartas (W-1/2 en desktop) -->
+                <div class="lg:w-1/2 p-4 bg-gray-800 rounded-lg shadow-xl mb-4 lg:mb-0">
+                    <h3 class="text-lg font-semibold mb-3 text-gray-200 border-b border-gray-700 pb-2">Contador de Cartas Hi-Lo</h3>
+                    <div class="text-center space-y-4">
+                        <div class="text-5xl font-extrabold" id="running-count">0</div>
+                        <p class="text-gray-400 text-xs">Conteo Corriente (RC)</p>
+                        
+                        <!-- Botones grandes para una mejor experiencia táctil -->
+                        <div class="grid grid-cols-3 gap-2 my-4">
+                            <button class="bg-red-600 hover:bg-red-700 text-white font-bold p-3 text-2xl rounded-lg shadow-md transition duration-200" onclick="updateCount(1)">+1 (2-6)</button>
+                            <button class="bg-gray-600 hover:bg-gray-700 text-white font-bold p-3 text-2xl rounded-lg shadow-md transition duration-200" onclick="updateCount(0)">0 (7-9)</button>
+                            <button class="bg-green-600 hover:bg-green-700 text-white font-bold p-3 text-2xl rounded-lg shadow-md transition duration-200" onclick="updateCount(-1)">-1 (10-A)</button>
+                        </div>
+                        
+                        <div class="mt-4 border-t border-gray-700 pt-3">
+                            <label for="decks" class="block text-gray-400 mb-1 text-xs">Barajas Restantes</label>
+                            <input type="number" id="decks" value="6" min="1" max="8" step="0.5" class="w-full bg-gray-700 text-white p-2 rounded-lg text-lg text-center focus:outline-none focus:ring-2 focus:ring-yellow-500" oninput="calculateTrueCount()">
+                            
+                            <div class="mt-3">
+                                <p class="text-gray-400 text-xs">Conteo Verdadero (TC):</p>
+                                <div class="text-3xl font-extrabold mt-1" id="true-count">0.0</div>
+                                <p id="tc-status" class="text-xs font-semibold mt-1 p-1 rounded-full inline-block bg-gray-700 text-gray-400">Neutral</p>
+                            </div>
+                        </div>
+
+                        <button onclick="resetCount()" class="mt-4 w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 rounded-lg transition duration-200 text-sm">Reiniciar Conteo</button>
+                    </div>
+                </div>
+
+                <!-- Asistente de Estrategia Básica (W-1/2 en desktop) -->
+                <div class="lg:w-1/2 p-4 bg-gray-800 rounded-lg shadow-xl">
+                    <h3 class="text-lg font-semibold mb-3 text-gray-200 border-b border-gray-700 pb-2">Asistente de Estrategia Básica</h3>
+                    <p class="text-gray-400 mb-3 text-sm">Obtén la jugada perfecta (H/S/D/P).</p>
+                    
+                    <div class="space-y-3">
+                        <div>
+                            <label for="player-hand" class="block text-gray-400 mb-1 text-xs">Tu Mano (Ej: 14 o A,7)</label>
+                            <input type="text" id="player-hand" placeholder="Ej: 14 o A,7" class="w-full bg-gray-700 text-white p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm">
+                        </div>
+                        <div>
+                            <label for="dealer-card" class="block text-gray-400 mb-1 text-xs">Carta Dealer (2-11)</label>
+                            <input type="number" id="dealer-card" placeholder="Ej: 7" min="2" max="11" class="w-full bg-gray-700 text-white p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm">
+                        </div>
+                        
+                        <button onclick="getStrategyAdvice()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 rounded-lg shadow-md transition duration-200 text-sm">Obtener Jugada</button>
+                        
+                        <div id="strategy-result" class="mt-4 p-3 border border-gray-700 rounded-lg text-center text-sm font-bold text-wrap">
+                            <!-- Resultado de la Estrategia -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Aviator/Crash Predictor -->
+        <div id="aviator" class="tab-content hidden">
+            <h2 class="text-xl font-bold mb-3 text-yellow-400">Crash/Aviator - Análisis de Volatilidad</h2>
+
+            <div class="lg:flex lg:space-x-8">
+                
+                <!-- Input de Historial y Rápido (W-1/3 en desktop) -->
+                <div class="lg:w-1/3 p-4 bg-gray-800 rounded-lg shadow-xl mb-4 lg:mb-0">
+                    <h3 class="text-lg font-semibold mb-3 text-gray-200 border-b border-gray-700 pb-2">Ingresar Multiplicadores</h3>
+                    
+                    <!-- Entrada Rápida (Uno por Uno) -->
+                    <div class="mb-4 border-b border-gray-700 pb-3">
+                        <label for="single-multiplier-input" class="block text-gray-400 mb-1 text-sm font-bold">Entrada Rápida (Ronda a Ronda)</label>
+                        <div class="flex space-x-2">
+                            <input type="number" id="single-multiplier-input" placeholder="Ej: 2.15" min="1.0" step="0.01" class="w-2/3 bg-gray-700 text-white p-2 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500">
+                            <button onclick="addSingleMultiplier()" class="w-1/3 bg-green-600 hover:bg-green-700 text-white font-bold py-2 rounded-lg shadow-md transition duration-200 text-sm">Añadir</button>
+                        </div>
+                    </div>
+                    
+                    <!-- Entrada Masiva (Copia/Pega) -->
+                    <h4 class="text-gray-400 mb-1 text-sm font-bold">Entrada Masiva (Pegar Historial)</h4>
+                    <p class="text-xs text-gray-500 mb-2">Separados por coma o espacio.</p>
+                    <textarea id="multipliers-input" rows="3" placeholder="Ej: 1.5, 3.2, 1.0, 5.5, ..." class="w-full bg-gray-700 text-white p-2 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500"></textarea>
+                    
+                    <button id="analyze-button" onclick="processAviatorHistory(false)" class="mt-2 w-full bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 rounded-lg shadow-md transition duration-200 text-sm">
+                        Analizar Historial Masivo
+                    </button>
+                    <button onclick="clearAviatorHistory()" class="mt-2 w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 rounded-lg transition duration-200 text-sm">Limpiar Historial</button>
+                </div>
+                
+                <!-- Gráfico y Datos (W-2/3 en desktop) -->
+                <div class="lg:w-2/3 p-4 bg-gray-800 rounded-lg shadow-xl">
+                    <h3 class="text-lg font-semibold mb-3 text-gray-200 border-b border-gray-700 pb-2">Análisis de Datos Recientes</h3>
+                    <div class="relative">
+                        <canvas id="aviatorChart"></canvas>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-2 mt-3 text-sm">
+                        <div class="p-2 bg-gray-700 rounded-lg">
+                            <p class="text-xs text-gray-400">Multiplicador Promedio:</p>
+                            <span id="avg-multiplier" class="text-xl font-bold text-yellow-400">0.00x</span>
+                        </div>
+                        <div class="p-2 bg-gray-700 rounded-lg">
+                            <p class="text-xs text-gray-400">% Rondas > 2.0x:</p>
+                            <span id="pct-gt-2x" class="text-xl font-bold text-green-400">0.0%</span>
+                        </div>
+                        <div class="p-2 bg-gray-700 rounded-lg col-span-2">
+                            <p class="text-xs text-gray-400">Crashes Bajos Seguidos (< 1.2x):</p>
+                            <span id="low-crash-streak" class="text-xl font-bold text-red-400">0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. Gestión de Bankroll / Panel de Sesión -->
+        <div id="bankroll" class="tab-content hidden">
+            <h2 class="text-xl font-bold mb-3 text-yellow-400">Gestión de Bankroll y Riesgo de Sesión</h2>
+
+            <div class="lg:flex lg:space-x-8">
+
+                <!-- Controles de Bankroll (W-1/2 en desktop) -->
+                <div class="lg:w-1/2 p-4 bg-gray-800 rounded-lg shadow-xl mb-4 lg:mb-0">
+                    <h3 class="text-lg font-semibold mb-3 text-gray-200 border-b border-gray-700 pb-2">Configuración de Sesión</h3>
+                    
+                    <div class="space-y-3 text-sm">
+                        <div>
+                            <label for="initial-bankroll" class="block text-gray-400 mb-1">Bankroll Inicial ($)</label>
+                            <input type="number" id="initial-bankroll" value="100" min="1" class="w-full bg-gray-700 text-white p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500">
+                        </div>
+                        <div>
+                            <label for="target-win" class="block text-gray-400 mb-1">Objetivo de Ganancia ($)</label>
+                            <input type="number" id="target-win" value="50" min="1" class="w-full bg-gray-700 text-white p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500">
+                        </div>
+                        <div>
+                            <label for="stop-loss" class="block text-gray-400 mb-1">Límite de Pérdida ($)</label>
+                            <input type="number" id="stop-loss" value="30" min="1" class="w-full bg-gray-700 text-white p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500">
+                        </div>
+                    </div>
+                    
+                    <button onclick="startSession()" class="mt-4 w-full bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 rounded-lg shadow-md transition duration-200 text-sm">Iniciar Sesión</button>
+                    <button onclick="resetSession()" class="mt-2 w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 rounded-lg transition duration-200 text-sm">Reiniciar Todo</button>
+                </div>
+
+                <!-- Estado Actual y Alertas (W-1/2 en desktop) -->
+                <div class="lg:w-1/2 p-4 bg-gray-800 rounded-lg shadow-xl alert-box">
+                    <h3 class="text-lg font-semibold mb-3 text-gray-200 border-b border-gray-700 pb-2">Estado Actual de Sesión</h3>
+                    
+                    <div class="mb-3 text-sm">
+                        <label for="current-bankroll" class="block text-gray-400 mb-1">Bankroll Actual ($)</label>
+                        <input type="number" id="current-bankroll" value="100" disabled class="w-full bg-gray-700 text-white p-2 rounded-lg text-xl font-bold text-center focus:outline-none focus:ring-2 focus:ring-yellow-500">
+                    </div>
+
+                    <div id="session-status" class="space-y-3">
+                        <p class="text-sm md:text-base font-bold text-center p-3 rounded-lg bg-blue-900" id="session-message">
+                            Inicia una sesión para comenzar a rastrear.
+                        </p>
+                        
+                        <div class="p-2 bg-gray-700 rounded-lg">
+                            <p class="text-xs text-gray-400">Ganancia/Pérdida Neta:</p>
+                            <span id="net-change" class="text-xl font-bold text-gray-400">$0.00</span>
+                        </div>
+                        
+                        <div id="alert-target" class="p-2 rounded-lg bg-gray-700 hidden">
+                            <p class="font-bold text-green-400 text-xs">¡OBJETIVO ALCANZADO!</p>
+                            <span class="text-xs text-green-200">Es hora de parar.</span>
+                        </div>
+                        
+                        <div id="alert-loss" class="p-2 rounded-lg bg-gray-700 hidden">
+                            <p class="font-bold text-red-400 text-xs">¡LÍMITE DE PÉRDIDA!</p>
+                            <span class="text-xs text-red-200">Detente inmediatamente.</span>
+                        </div>
+                    </div>
+
+                    <!-- Herramienta de Actualización Rápida -->
+                    <div class="mt-4 border-t border-gray-700 pt-3">
+                        <h4 class="text-gray-400 mb-1 text-sm">Actualización Rápida (+/-)</h4>
+                        <div class="flex space-x-2">
+                            <input type="number" id="update-amount" value="5" min="0.01" step="1" class="w-1/3 bg-gray-700 text-white p-2 rounded-lg text-center text-sm">
+                            <button onclick="quickUpdate(true)" class="w-1/3 bg-green-600 hover:bg-green-700 text-white font-bold py-2 rounded-lg transition duration-200 text-xs">Añadir</button>
+                            <button onclick="quickUpdate(false)" class="w-1/3 bg-red-600 hover:bg-red-700 text-white font-bold py-2 rounded-lg transition duration-200 text-xs">Restar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Script principal de la aplicación -->
+    <script>
+        // =================================================================================
+        // CONFIGURACIÓN GLOBAL
+        // =================================================================================
+        let activeTab = 'roulette';
+        
+        // Propiedades de la Ruleta
+        const ROULETTE_PROPERTIES = {
+            0: { color: 'green', column: 'Zero', dozen: 'Zero', highlow: 'Zero', parity: 'Zero' },
+            1: { color: 'red', column: '1st', dozen: '1st', highlow: 'Low', parity: 'Odd' },
+            2: { color: 'black', column: '2nd', dozen: '1st', highlow: 'Low', parity: 'Even' },
+            3: { color: 'red', column: '3rd', dozen: '1st', highlow: 'Low', parity: 'Odd' },
+            4: { color: 'black', column: '1st', dozen: '1st', highlow: 'Low', parity: 'Even' },
+            5: { color: 'red', column: '2nd', dozen: '1st', highlow: 'Low', parity: 'Odd' },
+            6: { color: 'black', column: '3rd', dozen: '1st', highlow: 'Low', parity: 'Even' },
+            7: { color: 'red', column: '1st', dozen: '1st', highlow: 'Low', parity: 'Odd' },
+            8: { color: 'black', column: '2nd', dozen: '1st', highlow: 'Low', parity: 'Even' },
+            9: { color: 'red', column: '3rd', dozen: '1st', highlow: 'Low', parity: 'Odd' },
+            10: { color: 'black', column: '1st', dozen: '1st', highlow: 'Low', parity: 'Even' },
+            11: { color: 'black', column: '2nd', dozen: '1st', highlow: 'Low', parity: 'Even' },
+            12: { color: 'red', column: '3rd', dozen: '1st', highlow: 'Low', parity: 'Odd' },
+            13: { color: 'black', column: '1st', dozen: '2nd', highlow: 'Low', parity: 'Odd' },
+            14: { color: 'red', column: '2nd', dozen: '2nd', highlow: 'Low', parity: 'Even' },
+            15: { color: 'black', column: '3rd', dozen: '2nd', highlow: 'Low', parity: 'Odd' },
+            16: { color: 'red', column: '1st', dozen: '2nd', highlow: 'Low', parity: 'Even' },
+            17: { color: 'black', column: '2nd', dozen: '2nd', highlow: 'Low', parity: 'Odd' },
+            18: { color: 'red', column: '3rd', dozen: '2nd', highlow: 'Low', parity: 'Even' },
+            19: { color: 'red', column: '1st', dozen: '2nd', highlow: 'High', parity: 'Odd' },
+            20: { color: 'black', column: '2nd', dozen: '2nd', highlow: 'High', parity: 'Even' },
+            21: { color: 'red', column: '3rd', dozen: '2nd', highlow: 'High', parity: 'Odd' },
+            22: { color: 'black', column: '1st', dozen: '3rd', highlow: 'High', parity: 'Even' },
+            23: { color: 'red', column: '2nd', dozen: '3rd', highlow: 'High', parity: 'Odd' },
+            24: { color: 'black', column: '3rd', dozen: '3rd', highlow: 'High', parity: 'Even' },
+            25: { color: 'red', column: '1st', dozen: '3rd', highlow: 'High', parity: 'Odd' },
+            26: { color: 'black', column: '2nd', dozen: '3rd', highlow: 'High', parity: 'Even' },
+            27: { color: 'red', column: '3rd', dozen: '3rd', highlow: 'High', parity: 'Odd' },
+            28: { color: 'black', column: '1st', dozen: '3rd', highlow: 'High', parity: 'Even' },
+            29: { color: 'black', column: '2nd', dozen: '3rd', highlow: 'High', parity: 'Odd' },
+            30: { color: 'red', column: '3rd', dozen: '3rd', highlow: 'High', parity: 'Even' },
+            31: { color: 'black', column: '1st', dozen: '3rd', highlow: 'High', parity: 'Odd' },
+            32: { color: 'red', column: '2nd', dozen: '3rd', highlow: 'High', parity: 'Even' },
+            33: { color: 'black', column: '3rd', dozen: '3rd', highlow: 'High', parity: 'Odd' },
+            34: { color: 'red', column: '1st', dozen: '3rd', highlow: 'High', parity: 'Even' },
+            35: { color: 'black', column: '2nd', dozen: '3rd', highlow: 'High', parity: 'Odd' },
+            36: { color: 'red', column: '3rd', dozen: '3rd', highlow: 'High', parity: 'Even' },
+        };
+
+        // Estado global para la ruleta
+        let rouletteHistory = [];
+        let numberCounts = {};
+
+        // Estado global para Blackjack
+        let runningCount = 0;
+        let decksRemaining = 6;
+
+        // Estado global para Aviator
+        let aviatorMultipliers = [];
+        let aviatorChartInstance = null;
+        
+        // Estado global para Bankroll
+        let bankrollSession = {
+            initial: 0,
+            current: 0,
+            target: 0,
+            stopLoss: 0,
+            isActive: false,
+        };
+
+        // =================================================================================
+        // FUNCIONES GENERALES
+        // =================================================================================
+
+        /** Muestra la pestaña seleccionada y actualiza el estilo del botón. */
+        function showTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(tabId).classList.remove('hidden');
+
+            document.querySelectorAll('.tab-button').forEach(el => el.classList.remove('active'));
+            document.querySelector(`.tab-button[onclick*="${tabId}"]`).classList.add('active');
+            
+            activeTab = tabId;
+            // Si cambiamos a Aviator, aseguramos que el gráfico se dibuje
+            if (tabId === 'aviator') {
+                updateAviatorChart();
+            }
+        }
+
+        // Inicializa la app al cargar la ventana
+        window.onload = function() {
+            // Ruleta: Asignar listeners
+            document.querySelectorAll('.roulette-cell').forEach(cell => {
+                cell.addEventListener('click', function() {
+                    const number = parseInt(this.getAttribute('data-num'));
+                    logRouletteResult(number);
+                });
+            });
+            // Ruleta: Inicialización de conteos
+            for (let i = 0; i <= 36; i++) {
+                numberCounts[i] = 0;
+            }
+            showTab(activeTab); // Mostrar la pestaña inicial
+            
+            // Inicializar Blackjack
+            calculateTrueCount();
+            
+            // Inicializar Aviator
+            initAviatorChart();
+            checkBankrollStatus(); // Pone el bankroll en estado inicial.
+        };
+
+        // =================================================================================
+        // 1. RULETA PREDICTOR
+        // =================================================================================
+        
+        /** Registra el resultado del giro y actualiza el estado. */
+        function logRouletteResult(number) {
+            const properties = ROULETTE_PROPERTIES[number];
+            
+            // 1. Actualizar Historial y Conteo
+            rouletteHistory.unshift({ number: number, ...properties });
+            numberCounts[number]++;
+            
+            if (rouletteHistory.length > 100) {
+                rouletteHistory.pop(); 
+            }
+
+            // 2. Actualizar UI
+            updateRouletteHistoryUI();
+            
+            // 3. Actualizar Predicciones
+            checkStreaks();
+            updateHotNumbers();
+        }
+
+        /** Dibuja el historial en la tabla. */
+        function updateRouletteHistoryUI() {
+            const tbody = document.getElementById('roulette-history-body');
+            tbody.innerHTML = '';
+
+            if (rouletteHistory.length === 0) {
+                 tbody.innerHTML = '<tr class="text-gray-500"><td colspan="5" class="py-1">No hay giros registrados.</td></tr>';
+                 return;
+            }
+
+            rouletteHistory.forEach(spin => {
+                const colorClass = spin.color === 'red' ? 'text-red-400' : spin.color === 'black' ? 'text-gray-200' : 'text-green-400';
+                const row = `
+                    <tr class="border-b border-gray-800">
+                        <td class="py-1 font-bold ${colorClass}">${spin.number}</td>
+                        <td class="py-1 ${colorClass}">${spin.color.toUpperCase().substring(0, 1)}</td>
+                        <td class="py-1">${spin.column.substring(0, 1)}</td>
+                        <td class="py-1">${spin.dozen.substring(0, 1)}</td>
+                        <td class="py-1">${spin.highlow.substring(0, 1)}</td>
+                    </tr>
+                `;
+                tbody.innerHTML += row;
+            });
+        }
+        
+        /** Comprueba las rachas y actualiza las alertas visuales. */
+        function checkStreaks() {
+            if (rouletteHistory.length < 5) {
+                document.getElementById('color-streak-msg').textContent = 'Esperando giros...';
+                document.getElementById('dozen-streak-msg').textContent = 'Esperando giros...';
+                return;
+            }
+
+            // 1. Color (Rojo/Negro)
+            let colorStreak = { color: null, count: 0 };
+            for(let i = 0; i < rouletteHistory.length; i++) {
+                const current = rouletteHistory[i].color;
+                if (current === 'green') continue; 
+                if (colorStreak.color === null) {
+                    colorStreak.color = current;
+                }
+                if (colorStreak.color === current) {
+                    colorStreak.count++;
+                } else {
+                    break;
+                }
+            }
+
+            const oppositeColor = colorStreak.color === 'red' ? 'black' : 'red';
+            const alertColorEl = document.getElementById('alert-color');
+            let msg = '';
+            
+            alertColorEl.classList.remove('bg-gray-700', 'bg-yellow-800', 'bg-red-800');
+            
+            if (colorStreak.count >= 6) {
+                alertColorEl.classList.add('bg-red-800');
+                msg = `¡CRÍTICO! ${colorStreak.color.toUpperCase()} x${colorStreak.count}. Prob. **${oppositeColor.toUpperCase()}**.`;
+            } else if (colorStreak.count >= 4) {
+                alertColorEl.classList.add('bg-yellow-800');
+                msg = `Alerta: ${colorStreak.color.toUpperCase()} x${colorStreak.count}. Prob. ${oppositeColor.toUpperCase()}.`;
+            } else {
+                alertColorEl.classList.add('bg-gray-700');
+                msg = `Racha: ${colorStreak.color.toUpperCase()} (${colorStreak.count}). Neutral.`;
+            }
+            document.getElementById('color-streak-msg').innerHTML = msg.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
+
+            // 2. Docena (1st, 2nd, 3rd) - Analizar ausencia (simplificado para móvil)
+            let maxDozenAbsence = { dozen: null, count: 0 };
+            const dozenAbsences = {};
+            
+            for(const dozen of ['1st', '2nd', '3rd']) {
+                let currentAbsence = 0;
+                let lastHit = -1;
+                for(let i = 0; i < rouletteHistory.length; i++) {
+                    if (rouletteHistory[i].dozen === dozen) {
+                        lastHit = i;
+                        break;
+                    }
+                }
+                currentAbsence = lastHit !== -1 ? lastHit : rouletteHistory.length;
+                dozenAbsences[dozen] = currentAbsence;
+                
+                if (currentAbsence > maxDozenAbsence.count) {
+                    maxDozenAbsence.count = currentAbsence;
+                    maxDozenAbsence.dozen = dozen;
+                }
+            }
+            
+            const alertDozenEl = document.getElementById('alert-dozen');
+            alertDozenEl.classList.remove('bg-gray-700', 'bg-yellow-800', 'bg-red-800');
+            
+            if (maxDozenAbsence.count >= 8) {
+                alertDozenEl.classList.add('bg-red-800');
+                document.getElementById('dozen-streak-msg').innerHTML = `¡CRÍTICO! Doc. ${maxDozenAbsence.dozen.substring(0, 1)} lleva **${maxDozenAbsence.count}** sin aparecer.`;
+            } else if (maxDozenAbsence.count >= 5) {
+                alertDozenEl.classList.add('bg-yellow-800');
+                document.getElementById('dozen-streak-msg').innerHTML = `Alerta: Doc. ${maxDozenAbsence.dozen.substring(0, 1)} lleva ${maxDozenAbsence.count} sin aparecer.`;
+            } else {
+                alertDozenEl.classList.add('bg-gray-700');
+                document.getElementById('dozen-streak-msg').textContent = 'Docenas: Neutral.';
+            }
+            
+            // Remover la alerta de Columna para simplificar la vista móvil, manteniendo la funcionalidad
+            const columnAlert = document.getElementById('column-alert-container');
+            if (columnAlert) columnAlert.classList.add('hidden');
+        }
+
+        /** Identifica y muestra los 3 números más calientes. */
+        function updateHotNumbers() {
+            const sortedNumbers = Object.entries(numberCounts)
+                .filter(([num, count]) => count > 0)
+                .sort(([, countA], [, countB]) => countB - countA)
+                .slice(0, 3);
+            
+            const hotNumbersEl = document.getElementById('hot-numbers');
+            hotNumbersEl.innerHTML = '';
+
+            if (sortedNumbers.length === 0) {
+                 hotNumbersEl.innerHTML = '<span class="bg-gray-700 text-xs px-2 py-1 rounded-full">N/A</span>';
+                 return;
+            }
+
+            sortedNumbers.forEach(([number, count]) => {
+                const props = ROULETTE_PROPERTIES[number];
+                const colorClass = props.color === 'red' ? 'bg-red-600' : props.color === 'black' ? 'bg-gray-900' : 'bg-green-600';
+                hotNumbersEl.innerHTML += `
+                    <span class="${colorClass} text-white text-xs px-2 py-1 rounded-full font-bold">
+                        ${number} (${count})
+                    </span>
+                `;
+            });
+        }
+        
+        /** Limpia todo el historial de la ruleta. */
+        function clearRouletteHistory() {
+            rouletteHistory = [];
+            for (let i = 0; i <= 36; i++) {
+                numberCounts[i] = 0;
+            }
+            updateRouletteHistoryUI();
+            checkStreaks(); 
+            updateHotNumbers(); 
+        }
+
+
+        // =================================================================================
+        // 2. BLACKJACK CARD COUNTER
+        // =================================================================================
+
+        /** Actualiza el Conteo Corriente (Hi-Lo System) */
+        function updateCount(value) {
+            runningCount += value;
+            document.getElementById('running-count').textContent = runningCount;
+            calculateTrueCount();
+        }
+
+        /** Calcula el Conteo Verdadero (True Count) */
+        function calculateTrueCount() {
+            decksRemaining = parseFloat(document.getElementById('decks').value) || 6;
+            
+            let trueCount = 0;
+            if (decksRemaining > 0) {
+                trueCount = runningCount / decksRemaining;
+            }
+            
+            const tcEl = document.getElementById('true-count');
+            const statusEl = document.getElementById('tc-status');
+            tcEl.textContent = trueCount.toFixed(1);
+            
+            // Actualizar estado visual
+            statusEl.classList.remove('bg-red-800', 'bg-green-800', 'bg-gray-700', 'text-gray-400', 'text-white');
+
+            if (trueCount >= 1.5) {
+                statusEl.textContent = '¡CALIENTE! (Ventaja Jugador)';
+                statusEl.classList.add('bg-green-800', 'text-white');
+            } else if (trueCount <= -1.5) {
+                statusEl.textContent = 'FRÍO (Ventaja Casa)';
+                statusEl.classList.add('bg-red-800', 'text-white');
+            } else {
+                statusEl.textContent = 'Neutral';
+                statusEl.classList.add('bg-gray-700', 'text-gray-400');
+            }
+        }
+
+        /** Reinicia el contador de cartas. */
+        function resetCount() {
+            runningCount = 0;
+            document.getElementById('running-count').textContent = 0;
+            document.getElementById('decks').value = 6;
+            calculateTrueCount();
+        }
+
+        /** Proporciona consejos de Estrategia Básica (Simplificada). */
+        function getStrategyAdvice() {
+            const playerInput = document.getElementById('player-hand').value.toUpperCase().trim();
+            const dealerCard = parseInt(document.getElementById('dealer-card').value);
+            const resultEl = document.getElementById('strategy-result');
+            
+            if (!playerInput || !dealerCard || dealerCard < 2 || dealerCard > 11) {
+                resultEl.textContent = 'Ingresa mano válida y carta del dealer (2-11).';
+                resultEl.className = 'mt-4 p-3 border border-gray-700 rounded-lg text-center text-sm font-bold text-gray-400';
+                return;
+            }
+
+            let advice = 'No hay datos.';
+            let adviceClass = 'text-gray-400 bg-gray-700';
+
+            // Normalizar la entrada para el análisis
+            const parts = playerInput.split(',').map(c => c.trim());
+            
+            // --- Estrategia Básica Hard Hands (11-17) ---
+            if (parts.length === 1 && !isNaN(parseInt(playerInput))) {
+                const playerValue = parseInt(playerInput);
+                
+                if (playerValue <= 11) {
+                    advice = 'Pedir (Hit) o Doblar (D) si dealer 2-9.';
+                } else if (playerValue === 12) {
+                    advice = dealerCard >= 4 && dealerCard <= 6 ? 'Plantarse (Stand)' : 'Pedir (Hit)';
+                } else if (playerValue >= 13 && playerValue <= 16) {
+                    advice = dealerCard >= 2 && dealerCard <= 6 ? 'Plantarse (Stand)' : 'Pedir (Hit)';
+                } else if (playerValue >= 17) {
+                    advice = 'Plantarse (Stand).';
+                }
+                adviceClass = advice.includes('Stand') ? 'text-green-400 bg-green-900/50' : 'text-yellow-400 bg-yellow-900/50';
+            } 
+            
+            // --- Estrategia Básica Pairs (X,X) & Soft Hands (A,X) ---
+            else if (parts.length === 2) {
+                const [card1, card2] = parts;
+                
+                // --- PAIRS ---
+                if (card1 === card2) { 
+                    const card = card1;
+                    if (card === 'A' || card === '8') advice = 'Separar (Split). ¡SIEMPRE!';
+                    else if (card === '9') advice = dealerCard === 7 || dealerCard >= 10 ? 'Plantarse (Stand)' : 'Separar (Split)';
+                    else if (card === '7') advice = dealerCard <= 7 ? 'Separar (Split)' : 'Pedir (Hit)';
+                    else if (card === '6' || card === '2' || card === '3') advice = dealerCard >= 2 && dealerCard <= 7 ? 'Separar (Split)' : 'Pedir (Hit)';
+                    else if (card === '4') advice = dealerCard === 5 || dealerCard === 6 ? 'Separar (Split)' : 'Pedir (Hit)';
+                    else if (card === '5') advice = 'Doblar (D) si posible. Sino, Pedir (Hit).';
+                    else if (card === '10' || card === 'J' || card === 'Q' || card === 'K') advice = 'Plantarse (Stand).';
+                    adviceClass = 'text-blue-400 bg-blue-900/50';
+                } 
+                
+                // --- SOFT HANDS ---
+                else if (card1 === 'A' || card2 === 'A') {
+                    const nonAce = parseInt(card1 === 'A' ? card2 : card1);
+                    const softValue = 11 + nonAce;
+                    
+                    if (softValue >= 19) advice = 'Plantarse (Stand).';
+                    else if (softValue === 18) advice = dealerCard >= 2 && dealerCard <= 8 ? 'Doblar (D) si posible, sino Plantarse.' : 'Plantarse (Stand).';
+                    else if (softValue === 17) advice = dealerCard >= 3 && dealerCard <= 6 ? 'Doblar (D) si posible, sino Pedir.' : 'Pedir (Hit).';
+                    else if (softValue === 15 || softValue === 16) advice = dealerCard >= 4 && dealerCard <= 6 ? 'Doblar (D) si posible, sino Pedir.' : 'Pedir (Hit).';
+                    else if (softValue === 13 || softValue === 14) advice = dealerCard >= 5 && dealerCard <= 6 ? 'Doblar (D) si posible, sino Pedir.' : 'Pedir (Hit).';
+                    else advice = 'Pedir (Hit).';
+                    
+                    adviceClass = 'text-purple-400 bg-purple-900/50';
+                }
+            }
+
+
+            resultEl.className = `mt-4 p-3 border rounded-lg text-center text-sm font-bold ${adviceClass} text-wrap`;
+            resultEl.textContent = advice;
+        }
+
+
+        // =================================================================================
+        // 3. AVIATOR/CRASH PREDICTOR
+        // =================================================================================
+        
+        /** Inicializa el gráfico de Chart.js */
+        function initAviatorChart() {
+            const ctx = document.getElementById('aviatorChart').getContext('2d');
+            aviatorChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [], // Números de ronda
+                    datasets: [{
+                        label: 'Multiplicador (x)',
+                        data: [],
+                        borderColor: '#fcd34d',
+                        backgroundColor: 'rgba(252, 211, 77, 0.2)',
+                        pointBackgroundColor: [], // Puntos coloreados dinámicamente
+                        pointRadius: 5,
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'Rondas (Últimas 50)', color: '#9ca3af' },
+                            ticks: { color: '#9ca3af', maxRotation: 45, minRotation: 45, font: { size: 10 } },
+                            grid: { color: '#374151' }
+                        },
+                        y: {
+                            title: { display: true, text: 'Multiplicador', color: '#9ca3af' },
+                            ticks: { color: '#9ca3af', font: { size: 10 } },
+                            grid: { color: '#374151' },
+                            min: 1
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `Multiplicador: ${context.parsed.y.toFixed(2)}x`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        /** Añade un solo multiplicador a la lista (Entrada Rápida) */
+        function addSingleMultiplier() {
+            const inputEl = document.getElementById('single-multiplier-input');
+            const value = parseFloat(inputEl.value);
+            
+            if (isNaN(value) || value < 1.0) {
+                // Usar mensaje de error en la consola o UI, no alert()
+                console.error('Error: Ingresa un multiplicador válido (>= 1.0).'); 
+                return;
+            }
+            
+            // Añadir al principio (última ronda)
+            aviatorMultipliers.unshift(value);
+            
+            // Limitar a 50
+            if (aviatorMultipliers.length > 50) {
+                aviatorMultipliers.pop();
+            }
+            
+            // Limpiar input y actualizar
+            inputEl.value = '';
+            processAviatorHistory(true); 
+        }
+
+        /** Procesa el texto de entrada masiva y actualiza el gráfico y estadísticas. */
+        function processAviatorHistory(isSingleUpdate) {
+            
+            if (!isSingleUpdate) {
+                // Añadir animación de carga al procesar historial grande
+                const analyzeButton = document.getElementById('analyze-button');
+                analyzeButton.disabled = true;
+                analyzeButton.innerHTML = 'Procesando <div class="spinner"></div>';
+                
+                // Usar setTimeout para simular un proceso y permitir que la UI se actualice con el spinner
+                setTimeout(() => {
+                    const input = document.getElementById('multipliers-input').value;
+                    
+                    const rawNumbers = input.split(/[\s,]+/)
+                                           .map(n => parseFloat(n.trim()))
+                                           .filter(n => !isNaN(n) && n >= 1.0)
+                                           .reverse(); // Último ingreso es la última ronda
+                    
+                    if (rawNumbers.length > 0) {
+                         // Guardamos el historial de forma que el índice 0 sea el más reciente.
+                         aviatorMultipliers = rawNumbers.slice(0, 50).reverse(); 
+                    } 
+                    
+                    updateAviatorChart();
+                    updateAviatorStats();
+                    
+                    // Restaurar botón
+                    analyzeButton.disabled = false;
+                    analyzeButton.innerHTML = 'Analizar Historial Masivo';
+                }, 100); // 100ms de delay para simular el procesamiento
+            } else {
+                 // Si es un solo multiplicador, se actualiza inmediatamente
+                 updateAviatorChart();
+                 updateAviatorStats();
+            }
+        }
+
+        /** Actualiza el gráfico con los datos procesados. */
+        function updateAviatorChart() {
+            if (!aviatorChartInstance || aviatorMultipliers.length === 0) {
+                // Limpiar el gráfico
+                aviatorChartInstance.data.labels = [];
+                aviatorChartInstance.data.datasets[0].data = [];
+                aviatorChartInstance.data.datasets[0].pointBackgroundColor = [];
+                aviatorChartInstance.update();
+                return;
+            }
+
+            // Invertir temporalmente para que el índice 0 sea la ronda más antigua en el gráfico (visualización cronológica)
+            const dataToChart = [...aviatorMultipliers].reverse(); 
+
+            const labels = dataToChart.map((_, i) => (i + 1).toString());
+            const pointColors = dataToChart.map(m => {
+                if (m >= 5.0) return '#10b981'; // Verde (alto)
+                if (m >= 2.0) return '#fcd34d'; // Amarillo (medio)
+                return '#ef4444'; // Rojo (bajo)
+            });
+
+            aviatorChartInstance.data.labels = labels;
+            aviatorChartInstance.data.datasets[0].data = dataToChart;
+            aviatorChartInstance.data.datasets[0].pointBackgroundColor = pointColors;
+            aviatorChartInstance.update();
+        }
+        
+        /** Calcula y muestra las estadísticas clave de Aviator. */
+        function updateAviatorStats() {
+            if (aviatorMultipliers.length === 0) {
+                document.getElementById('avg-multiplier').textContent = '0.00x';
+                document.getElementById('pct-gt-2x').textContent = '0.0%';
+                document.getElementById('low-crash-streak').textContent = '0';
+                return;
+            }
+
+            const sum = aviatorMultipliers.reduce((acc, val) => acc + val, 0);
+            const avg = sum / aviatorMultipliers.length;
+            
+            const gt2x = aviatorMultipliers.filter(m => m >= 2.0).length;
+            const pctGt2x = (gt2x / aviatorMultipliers.length) * 100;
+            
+            // Racha de Crashes Bajos (< 1.2x) - Mirando el inicio del array (rondas más recientes)
+            let crashStreak = 0;
+            for (let i = 0; i < aviatorMultipliers.length; i++) {
+                if (aviatorMultipliers[i] < 1.2) {
+                    crashStreak++;
+                } else {
+                    break;
+                }
+            }
+
+            document.getElementById('avg-multiplier').textContent = `${avg.toFixed(2)}x`;
+            document.getElementById('pct-gt-2x').textContent = `${pctGt2x.toFixed(1)}%`;
+            document.getElementById('low-crash-streak').textContent = crashStreak;
+        }
+
+        /** Limpia el historial de Aviator. */
+        function clearAviatorHistory() {
+            document.getElementById('multipliers-input').value = '';
+            aviatorMultipliers = [];
+            updateAviatorChart();
+            updateAviatorStats();
+        }
+
+        // =================================================================================
+        // 4. GESTIÓN DE BANKROLL
+        // =================================================================================
+        
+        /** Inicia o actualiza la configuración de la sesión. */
+        function startSession() {
+            const initial = parseFloat(document.getElementById('initial-bankroll').value);
+            const targetWin = parseFloat(document.getElementById('target-win').value);
+            const stopLossAmount = parseFloat(document.getElementById('stop-loss').value);
+            
+            if (isNaN(initial) || initial <= 0) {
+                console.error('El Bankroll Inicial debe ser un número positivo.');
+                return;
+            }
+
+            bankrollSession = {
+                initial: initial,
+                current: initial,
+                target: initial + targetWin,
+                stopLoss: initial - stopLossAmount,
+                isActive: true,
+            };
+            
+            document.getElementById('current-bankroll').value = initial.toFixed(2);
+            document.getElementById('current-bankroll').disabled = false;
+            
+            checkBankrollStatus();
+        }
+
+        /** Reinicia toda la sesión de Bankroll. */
+        function resetSession() {
+            bankrollSession = {
+                initial: 0,
+                current: 0,
+                target: 0,
+                stopLoss: 0,
+                isActive: false,
+            };
+            document.getElementById('current-bankroll').value = '0.00';
+            document.getElementById('current-bankroll').disabled = true;
+            document.getElementById('session-message').textContent = 'Inicia una sesión para comenzar a rastrear.';
+            document.getElementById('session-message').className = 'text-sm md:text-base font-bold text-center p-3 rounded-lg bg-blue-900';
+            document.getElementById('net-change').textContent = '$0.00';
+            document.getElementById('alert-target').classList.add('hidden');
+            document.getElementById('alert-loss').classList.add('hidden');
+        }
+
+        /** Actualiza el bankroll actual basado en la ganancia/pérdida rápida. */
+        function quickUpdate(isGain) {
+            if (!bankrollSession.isActive) {
+                document.getElementById('session-message').textContent = '¡Inicia primero una sesión!';
+                document.getElementById('session-message').className = 'text-sm md:text-base font-bold text-center p-3 rounded-lg bg-red-900';
+                return;
+            }
+            
+            const amount = parseFloat(document.getElementById('update-amount').value);
+            let currentBankrollEl = document.getElementById('current-bankroll');
+            let current = parseFloat(currentBankrollEl.value);
+            
+            if (isNaN(amount) || amount <= 0) return;
+
+            if (isGain) {
+                current += amount;
+            } else {
+                current -= amount;
+            }
+            
+            currentBankrollEl.value = current.toFixed(2);
+            checkBankrollStatus();
+        }
+
+        /** Verifica el estado actual del bankroll contra los límites. */
+        function checkBankrollStatus() {
+            const currentEl = document.getElementById('current-bankroll');
+            const current = parseFloat(currentEl.value);
+            
+            if (isNaN(current)) {
+                currentEl.value = '0.00'; 
+                return;
+            }
+            
+            if (!bankrollSession.isActive) {
+                currentEl.value = current.toFixed(2); 
+                return;
+            }
+            
+            bankrollSession.current = current;
+            const netChange = current - bankrollSession.initial;
+            
+            const netChangeEl = document.getElementById('net-change');
+            const sessionMsgEl = document.getElementById('session-message');
+            
+            netChangeEl.textContent = `${netChange >= 0 ? '+' : ''}$${netChange.toFixed(2)}`;
+            netChangeEl.className = netChange >= 0 ? 'text-xl font-bold text-green-400' : 'text-xl font-bold text-red-400';
+            
+            sessionMsgEl.classList.remove('bg-blue-900', 'bg-green-900', 'bg-red-900');
+            
+            // --- Lógica de Alertas ---
+            document.getElementById('alert-target').classList.add('hidden');
+            document.getElementById('alert-loss').classList.add('hidden');
+
+            if (current >= bankrollSession.target) {
+                document.getElementById('alert-target').classList.remove('hidden');
+                sessionMsgEl.textContent = '¡Sesión Exitosa! Objetivo Alcanzado.';
+                sessionMsgEl.classList.add('bg-green-900');
+            } else if (current <= bankrollSession.stopLoss) {
+                document.getElementById('alert-loss').classList.remove('hidden');
+                sessionMsgEl.textContent = '¡STOP! Límite de Pérdida Alcanzado.';
+                sessionMsgEl.classList.add('bg-red-900');
+            } else {
+                 sessionMsgEl.textContent = `Sesión en Progreso. Bankroll: $${current.toFixed(2)}.`;
+                 sessionMsgEl.classList.add('bg-blue-900');
+            }
+        }
+    </script>
+</body>
+</html>
